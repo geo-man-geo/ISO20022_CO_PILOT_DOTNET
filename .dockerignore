@@ -1,0 +1,6 @@
+# Build artifacts
+API/bin/
+API/obj/
+Web/node_modules/
+Web/dist/
+Web/.angular/

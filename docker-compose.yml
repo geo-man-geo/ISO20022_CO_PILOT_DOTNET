@@ -1,0 +1,26 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: iso20022-api
+    ports:
+      - "8080:80"
+    environment:
+      - ASPNETCORE_URLS=http://+:80
+      - DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80/api/copilot/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    container_name: iso20022-web
+    ports:
+      - "4200:80"
+    depends_on:
+      - api

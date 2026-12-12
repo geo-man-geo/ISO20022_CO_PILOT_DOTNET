@@ -1,0 +1,48 @@
+<div class="wrap">
+  <header>
+    <h1>💸 ISO 20022 Co-Pilot <span class="stack">(Angular + .NET)</span></h1>
+    <p>SWIFT MT103 → ISO 20022 pacs.008 · translator + validator + ops explainer</p>
+  </header>
+
+  <div class="cards">
+    <section class="card">
+      <h2>📥 Input — SWIFT MT103</h2>
+      <div class="samples">
+        <button class="chip" (click)="loadSample('good')">Valid sample</button>
+        <button class="chip" (click)="loadSample('bad')">Incomplete sample</button>
+      </div>
+      <textarea [ngModel]="input()" (ngModelChange)="input.set($event)" placeholder="Paste an MT103 message..."></textarea>
+      <button class="primary" (click)="run()" [disabled]="loading()">
+        {{ loading() ? 'Translating…' : 'Translate & Validate' }}
+      </button>
+      <p class="hint">Angular frontend → POST /api/copilot/translate → ASP.NET Core engine</p>
+    </section>
+
+    <section class="card">
+      <h2>📤 Output</h2>
+      @if (error()) {
+        <div class="err">{{ error() }}</div>
+      }
+      @if (result(); as r) {
+        <div class="out">
+          <h3>Completeness score</h3>
+          <span class="badge" [class.good]="r.completeness >= 90" [class.warn]="r.completeness < 90">
+            {{ r.completeness }}/100 {{ r.completeness >= 90 ? '· pass' : '· needs work' }}
+          </span>
+          <h3>Validation issues</h3>
+          <ul>
+            @for (issue of r.issues; track $index) {
+              <li class="bad">{{ issue }}</li>
+            } @empty {
+              <li class="ok">✅ All required fields present</li>
+            }
+          </ul>
+          <h3>Mapped ISO 20022 (pacs.008)</h3>
+          <pre>{{ r.mapped | json }}</pre>
+          <h3>Ops explainer</h3>
+          <p class="explain">{{ r.explainer }}</p>
+        </div>
+      }
+    </section>
+  </div>
+</div>

@@ -1,0 +1,12 @@
+# .NET
+API/bin/
+API/obj/
+
+# Angular / Node
+Web/node_modules/
+Web/dist/
+Web/.angular/
+
+# misc
+.DS_Store
+*.user

@@ -1,0 +1,13 @@
+# --- Stage 1: build Angular ---
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY Web/package.json Web/package-lock.json* ./
+RUN npm ci || npm install
+COPY Web/ .
+RUN npx ng build --configuration production --output-path dist
+
+# --- Stage 2: serve static with nginx ---
+FROM nginx:alpine AS runtime
+COPY --from=build /app/dist/Web/browser /usr/share/nginx/html
+EXPOSE 80
+CMD ["nginx", "-g", "daemon off;"]

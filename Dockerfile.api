@@ -1,0 +1,17 @@
+# --- Stage 1: build ---
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+WORKDIR /src
+COPY API/Iso20022.Api.csproj API/
+RUN dotnet restore API/Iso20022.Api.csproj
+COPY API/ API/
+RUN dotnet publish API/Iso20022.Api.csproj -c Release -o /app/publish
+
+# --- Stage 2: runtime ---
+FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
+WORKDIR /app
+COPY --from=build /app/publish .
+ENV ASPNETCORE_URLS=http://+:80
+# Invariant globalization so it runs on slim images without ICU
+ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+EXPOSE 80
+ENTRYPOINT ["dotnet", "Iso20022.Api.dll"]
