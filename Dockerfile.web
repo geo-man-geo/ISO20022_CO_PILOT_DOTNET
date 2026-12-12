@@ -4,7 +4,9 @@ WORKDIR /app
 COPY Web/package.json Web/package-lock.json* ./
 RUN npm ci || npm install
 COPY Web/ .
-RUN npx ng build --configuration production --output-path dist
+# No --output-path override: angular.json controls output (dist/Web).
+# v17+ app builder emits browser files under dist/<project>/browser.
+RUN npx ng build --configuration production
 
 # --- Stage 2: serve static with nginx ---
 FROM nginx:alpine AS runtime
