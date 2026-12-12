@@ -1,7 +1,7 @@
 # ISO 20022 Co-Pilot — .NET + Angular (Dockerized)
 
 A working **MT → ISO 20022 (pacs.008) translation & validation** co-pilot, rebuilt in
-Geo's real stack — **ASP.NET Core 8** backend + **Angular** frontend — fully Dockerized.
+Geo's real stack — **ASP.NET Core 10** backend + **Angular** frontend — fully Dockerized.
 
 > 🧭 This is the "portfolio-grade" version of the ISO 20022 niche project. The
 > Python CLI demo was v1; this .NET + Angular version shows the production-stack
@@ -21,7 +21,7 @@ Takes a **SWIFT MT103** wire-transfer message and:
 
 | Layer | Tech | Port |
 |-------|------|------|
-| Backend API | ASP.NET Core 8 (Web API) | 8080 |
+| Backend API | ASP.NET Core 10 (Web API) | 8080 |
 | Frontend | Angular (standalone, signals) | 4200 |
 | Infra | Docker Compose (2 services) | — |
 
@@ -45,7 +45,7 @@ curl -X POST http://localhost:8080/api/copilot/translate \
 
 ```
 iso20022_dotnet/
-├── API/                     # ASP.NET Core 8
+├── API/                     # ASP.NET Core 10
 │   ├── Controllers/CopilotController.cs
 │   ├── Services/Iso20022Service.cs   # parse → map → validate → explain
 │   ├── Models/Models.cs

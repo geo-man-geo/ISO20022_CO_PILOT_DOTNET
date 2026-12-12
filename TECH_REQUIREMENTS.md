@@ -15,7 +15,7 @@
 
 | Container | Tech | Port | Role |
 |-----------|------|------|------|
-| **api** | ASP.NET Core 8 (Web API) | 8080 (internal 80) | MT103 parser → pacs.008 mapper → validator engine |
+| **api** | ASP.NET Core 10 (Web API) | 8080 (internal 80) | MT103 parser → pacs.008 mapper → validator engine |
 | **web** | Angular (standalone) | 4200 | Browser UI cracking the MT103 input |
 
 ## 🔗 Architecture
@@ -35,7 +35,7 @@ Browser ──▶ Angular (web :4200)
 
 ```
 iso20022_dotnet/
-├── API/                     # ASP.NET Core 8 project (already created)
+├── API/                     # ASP.NET Core 10 project (already created)
 │   ├── Controllers/CopilotController.cs
 │   ├── Services/Iso20022Service.cs
 │   ├── Models/Models.cs
