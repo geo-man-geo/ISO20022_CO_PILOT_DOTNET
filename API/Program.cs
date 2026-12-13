@@ -1,6 +1,26 @@
 using Iso20022.Api.Services;
 using Iso20022.Api.Services.Rag;
 
+// Load .env (repo root) for LOCAL runs — Docker reads .env itself via compose.
+// Guards: only set env vars that aren't already set; never print secrets.
+var envPath = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".env");
+if (File.Exists(envPath) && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("QDRANT_URL")))
+{
+    foreach (var line in File.ReadAllLines(envPath))
+            {
+                var t = line.Trim();
+                if (t.Length == 0 || t.StartsWith("#") || !t.Contains('=')) continue;
+                if (t.StartsWith("export ", StringComparison.OrdinalIgnoreCase)) t = t["export ".Length..].Trim();
+                var eq = t.IndexOf('=');
+                if (eq <= 0) continue;
+                var key = t[..eq].Trim();
+                var val = t[(eq + 1)..].Trim().Trim('"').Trim('\'');
+                // Don't override already-present env vars (Docker precedence intact).
+                if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(key)))
+                    Environment.SetEnvironmentVariable(key, val);
+            }
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddEndpointsApiExplorer();

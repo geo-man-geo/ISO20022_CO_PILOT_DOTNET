@@ -20,18 +20,23 @@ public class QdrantClient
     private readonly string _collection;
     private readonly string _vectorName;
     private readonly int _vectorSize;
+    private readonly string _apiKeyToken;
 
     public QdrantClient(string baseUrl, string apiKey, string collection, string vectorName, int vectorSize)
     {
         _collection = collection;
         _vectorName = vectorName;
         _vectorSize = vectorSize;
+        _apiKeyToken = apiKey;
         _http = new HttpClient();
-        _http.BaseAddress = new Uri(baseUrl.TrimEnd('/'));
-        _http.DefaultRequestHeaders.Add("api-key", apiKey);
+        // Guard against empty base URL (e.g. .env not loaded in local Rider runs).
+        if (!string.IsNullOrWhiteSpace(baseUrl))
+            _http.BaseAddress = new Uri(baseUrl.TrimEnd('/'));
+        if (!string.IsNullOrWhiteSpace(apiKey))
+            _http.DefaultRequestHeaders.Add("api-key", apiKey);
     }
 
-    public bool IsConfigured => !string.IsNullOrEmpty(_http.BaseAddress?.ToString());
+    public bool IsConfigured => !string.IsNullOrEmpty(_http.BaseAddress?.ToString()) && !string.IsNullOrEmpty(_apiKeyToken);
 
     /// <summary>
     /// Ensure the collection exists. If it already exists (your case), do nothing —
