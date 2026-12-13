@@ -75,28 +75,33 @@ MT→MX migration tooling:
 - **v4:** Rejection-explainer (pacs.002 reason codes → plain English) via the RAG explain-llm endpoint
 - **v5:** Batch/API + bank payment-hub integration (STP measurement)
 
-## 🤖 RAG — how to use it
+## 🤖 RAG — internal only (powers better error messages)
 
-RAG requires two things configured (set as env vars — see `.env.example`):
+RAG in this project is **INTERNAL infrastructure — never exposed to end users.**
+Its job: when the rule-based validator's template error message isn't good
+enough (e.g. an unusual failure), RAG retrieves relevant ISO 20022 spec context
+from ChromaDB and has OpenRouter write a **better, spec-grounded error message**
+the ops team can action — all PII-masked before any model call.
+
+### How it's wired (under the hood)
+- `POST /api/copilot/translate` runs the deterministic parse → map → validate
+- If there are validation issues, the API calls `RagService.EnhanceErrorAsync`
+  internally → embed → retrieve spec chunks from Chroma → grounded LLM error
+- If RAG is unconfigured or retrieval fails → **silently falls back** to the
+  built-in template. The user only ever sees the improved error, never RAG.
+
+### Config (see `.env.example` — only OPENROUTER_API_KEY is strictly required)
 - `OPENROUTER_API_KEY` (LLM + embeddings)
-- ChromaDB (auto-started by docker compose as the `chroma` service)
+- `OPENROUTER_MODEL`, `OPENROUTER_EMBED_MODEL` (defaults provided)
+- ChromaDB is auto-started by docker-compose as the `chroma` service;
+  `CHROMA_BASE_URL` defaults to `http://chroma:8000`
 
-### API endpoints added
+### Seeding the vector store
+To give RAG grounding, ingest ISO 20022 spec text. There is no public endpoint; do
+it at startup or via a one-off internal call (e.g. in Program.cs or a seed job):
 ```
-POST /api/rag/ingest   { text, chunkSize?, overlap? }  → chunk+embed+store in Chroma
-POST /api/rag/ask      { question, topK? }             → grounded answer + context
+TextChunker.Chunk(specText) → RagService.IngestAsync(chunks)  // internal only
 ```
-
-### End-to-end flow
-1. `POST /api/rag/ingest` with ISO 20022 spec text → chunks embedded into ChromaDB
-2. `POST /api/rag/ask` "What's the difference between pacs.008 and pacs.002?"
-3. API embeds the question → retrieves top-K spec chunks from Chroma → builds a
-   **grounded prompt** → OpenRouter answers → returns answer **+ the context used**
-4. **PII-safe:** every external call is PII-masked first (`PiiGuard`) — the LLM
-   never sees real account numbers/names.
-
-### UI
-The Angular app has an **"Ask the spec"** box with sample questions (Q1/Q2/Q3).
 
 ## ⚠️ Disclaimer
 Educational demo / prototype — not production payment software. Field coverage is

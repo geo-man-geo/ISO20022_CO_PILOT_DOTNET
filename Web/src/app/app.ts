@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
-import { CopilotService, CoPilotResult, RagAnswer } from './copilot.service';
+import { CopilotService, CoPilotResult } from './copilot.service';
 
 const SAMPLES = {
   good: `:20:REF202611050001\r\n:32A:251105USD100000\r\n:50:/IN01234567890\r\nNAME: RELIANCE INDUSTRIES\r\n:57:/US03845678901\r\nJPMORGAN CHASE N.A., NEW YORK\r\n:59:/US5566778899\r\nACME GLOBAL TRADING INC\r\n:71A:SHA`,
@@ -19,12 +19,6 @@ export class App {
   loading = signal<boolean>(false);
   error = signal<string>('');
   result = signal<CoPilotResult | null>(null);
-
-  // RAG "ask the spec"
-  question = signal<string>('');
-  asking = signal<boolean>(false);
-  ragAnswer = signal<RagAnswer | null>(null);
-  ragError = signal<string>('');
 
   constructor(private copilot: CopilotService) {
     this.run();
@@ -46,23 +40,6 @@ export class App {
       error: (e) => {
         this.error.set('API call failed — is the docker-compose stack running? (' + (e.status ?? 'network') + ')');
         this.loading.set(false);
-      },
-    });
-  }
-
-  askSpec() {
-    if (!this.question()) return;
-    this.asking.set(true);
-    this.ragError.set('');
-    this.ragAnswer.set(null);
-    this.copilot.askRag(this.question()).subscribe({
-      next: (r) => {
-        this.ragAnswer.set(r);
-        this.asking.set(false);
-      },
-      error: (e) => {
-        this.ragError.set('RAG call failed — is RAG configured (OPENROUTER_API_KEY + CHROMA) and Chroma running? (' + (e.status ?? 'network') + ')');
-        this.asking.set(false);
       },
     });
   }

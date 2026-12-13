@@ -51,10 +51,3 @@ ul { margin: 0; padding-left: 1.1rem; font-size: .85rem; }
 .badge.warn { background: #fef3c7; color: #92400e; }
 .explain { font-size: .9rem; line-height: 1.5; }
 .err { margin: 1rem; padding: .7rem; background: #fee2e2; color: #991b1b; border-radius: 8px; font-size: .85rem; }
-.rag .askrow { display: flex; gap: .6rem; padding: .8rem 1rem; }
-.rag input {
-  flex: 1; padding: .6rem .8rem; border: 1px solid #d0d7e0; border-radius: 8px;
-  font-size: .9rem; outline: none;
-}
-.rag input:focus { border-color: var(--blue); }
-.rag .primary { margin: 0; }

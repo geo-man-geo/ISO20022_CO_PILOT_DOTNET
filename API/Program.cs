@@ -43,4 +43,30 @@ if (app.Environment.IsDevelopment())
 app.UseCors();
 app.MapControllers();
 
+// --- INTERNAL startup seed: populate RAG grounding if configured (non-fatal) ---
+using (var scope = app.Services.CreateScope())
+{
+    var rag = scope.ServiceProvider.GetService<RagService>();
+    if (rag != null && rag.IsConfigured)
+    {
+        try
+        {
+            // Fire-and-forget so a slow Chroma first-start doesn't delay API.
+            _ = Task.Run(async () =>
+            {
+                await rag.IngestAsync(SeedCorpus.Chunks());
+                app.Logger.LogInformation("RAG internal seed complete.");
+            });
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogWarning("RAG seed deferred/failed: {Message}", ex.Message);
+        }
+    }
+    else
+    {
+        app.Logger.LogInformation("RAG not configured — using template explainer only.");
+    }
+}
+
 app.Run();
