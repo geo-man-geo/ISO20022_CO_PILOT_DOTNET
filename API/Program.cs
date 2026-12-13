@@ -7,6 +7,8 @@ builder.Services.AddSwaggerGen();
 
 builder.Services.AddControllers();
 builder.Services.AddSingleton<Iso20022Service>();
+builder.Services.AddLogging(b => b.AddConsole());   
+builder.Logging.SetMinimumLevel(LogLevel.Information);
 builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
     p.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
 

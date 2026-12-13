@@ -1,5 +1,4 @@
 import { Component, signal } from '@angular/core';
-import { HttpClientModule } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { CopilotService, CoPilotResult } from './copilot.service';
@@ -11,7 +10,7 @@ const SAMPLES = {
 
 @Component({
   selector: 'app-root',
-  imports: [HttpClientModule, FormsModule, CommonModule],
+  imports: [ FormsModule, CommonModule],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
