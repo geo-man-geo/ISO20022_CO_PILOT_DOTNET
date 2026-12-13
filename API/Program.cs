@@ -21,13 +21,23 @@ builder.Services.AddSingleton(sp => new OpenRouterClient(
     Environment.GetEnvironmentVariable("OPENROUTER_MODEL") ?? "deepseek/deepseek-v4-flash-0731",
     Environment.GetEnvironmentVariable("OPENROUTER_EMBED_MODEL") ?? "openai/text-embedding-3-small"));
 
-builder.Services.AddSingleton(sp => new ChromaClient(
-    Environment.GetEnvironmentVariable("CHROMA_BASE_URL") ?? "http://chroma:8000"));
+builder.Services.AddSingleton(sp =>
+{
+    // Qdrant cloud: https://<cluster-id>.cloud.qdrant.io  (endpoint includes cluster id)
+    var clusterId = Environment.GetEnvironmentVariable("QDRANT_CLUSTER_ID") ?? "";
+    var qdrantUrl = Environment.GetEnvironmentVariable("QDRANT_URL")
+                    ?? (string.IsNullOrEmpty(clusterId) ? "" : $"https://{clusterId}.cloud.qdrant.io");
+    var qdrantKey = Environment.GetEnvironmentVariable("QDRANT_API_KEY") ?? "";
+    var collection = Environment.GetEnvironmentVariable("QDRANT_COLLECTION") ?? "iso20022_spec";
+    var vectorSize = int.TryParse(Environment.GetEnvironmentVariable("QDRANT_VECTOR_SIZE"), out var vs) ? vs : 1536;
+
+    return new QdrantClient(qdrantUrl, qdrantKey, collection, vectorSize);
+});
 
 builder.Services.AddSingleton(sp => new RagService(
     sp.GetService<OpenRouterClient>()!,
-    sp.GetService<ChromaClient>()!,
-    Environment.GetEnvironmentVariable("CHROMA_COLLECTION") ?? "iso20022_spec"));
+    sp.GetService<QdrantClient>()!,
+    Environment.GetEnvironmentVariable("QDRANT_COLLECTION") ?? "iso20022_spec"));
 
 builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
     p.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
@@ -51,7 +61,7 @@ using (var scope = app.Services.CreateScope())
     {
         try
         {
-            // Fire-and-forget so a slow Chroma first-start doesn't delay API.
+            // Fire-and-forget so a slow Qdrant first-start doesn't delay API.
             _ = Task.Run(async () =>
             {
                 await rag.IngestAsync(SeedCorpus.Chunks());

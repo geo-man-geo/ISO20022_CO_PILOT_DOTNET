@@ -70,7 +70,7 @@ MT→MX migration tooling:
 
 ## 🛣️ Roadmap (v2+)
 
-- **v2 ✓ (this branch):** **RAG layer** — ChromaDB vector store + OpenRouter LLM. "Ask the spec" Q&A grounded in ISO 20022 docs; PII-masked before any model call (Presidio-style).
+- **v2 ✓ (this branch):** **RAG layer** — Qdrant vector store + OpenRouter LLM. Internal AI error messages for failed translations, grounded in ISO 20022 docs; PII-masked before any model call (Presidio-style).
 - **v3:** LLM translation (translate-llm) for messy/fuzzy MT fields (RAG-grounded)
 - **v4:** Rejection-explainer (pacs.002 reason codes → plain English) via the RAG explain-llm endpoint
 - **v5:** Batch/API + bank payment-hub integration (STP measurement)
@@ -80,21 +80,21 @@ MT→MX migration tooling:
 RAG in this project is **INTERNAL infrastructure — never exposed to end users.**
 Its job: when the rule-based validator's template error message isn't good
 enough (e.g. an unusual failure), RAG retrieves relevant ISO 20022 spec context
-from ChromaDB and has OpenRouter write a **better, spec-grounded error message**
+from Qdrant and has OpenRouter write a **better, spec-grounded error message**
 the ops team can action — all PII-masked before any model call.
 
 ### How it's wired (under the hood)
 - `POST /api/copilot/translate` runs the deterministic parse → map → validate
 - If there are validation issues, the API calls `RagService.EnhanceErrorAsync`
-  internally → embed → retrieve spec chunks from Chroma → grounded LLM error
+  internally → embed → retrieve spec chunks from Qdrant → grounded LLM error
 - If RAG is unconfigured or retrieval fails → **silently falls back** to the
   built-in template. The user only ever sees the improved error, never RAG.
 
-### Config (see `.env.example` — only OPENROUTER_API_KEY is strictly required)
+### Config (see `.env.example` — only OPENROUTER_API_KEY + QDRANT are strictly required)
 - `OPENROUTER_API_KEY` (LLM + embeddings)
 - `OPENROUTER_MODEL`, `OPENROUTER_EMBED_MODEL` (defaults provided)
-- ChromaDB is auto-started by docker-compose as the `chroma` service;
-  `CHROMA_BASE_URL` defaults to `http://chroma:8000`
+- `QDRANT_URL` / `QDRANT_CLUSTER_ID` / `QDRANT_API_KEY` (your hosted Qdrant cluster)
+- `QDRANT_COLLECTION` (defaults to `iso20022_spec`), `QDRANT_VECTOR_SIZE` (default 1536)
 
 ### Seeding the vector store
 To give RAG grounding, ingest ISO 20022 spec text. There is no public endpoint; do

@@ -9,15 +9,16 @@ services:
     environment:
       - ASPNETCORE_URLS=http://+:80
       - DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
-      # --- RAG config (set these so the API can talk to OpenRouter + Chroma) ---
+      # --- RAG config (Qdrant cloud + OpenRouter) ---
       - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
       - OPENROUTER_BASE_URL=${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
       - OPENROUTER_MODEL=${OPENROUTER_MODEL:-deepseek/deepseek-v4-flash-0731}
       - OPENROUTER_EMBED_MODEL=${OPENROUTER_EMBED_MODEL:-openai/text-embedding-3-small}
-      - CHROMA_BASE_URL=http://chroma:8000
-      - CHROMA_COLLECTION=${CHROMA_COLLECTION:-iso20022_spec}
-    depends_on:
-      - chroma
+      - QDRANT_URL=${QDRANT_URL:-}
+      - QDRANT_CLUSTER_ID=${QDRANT_CLUSTER_ID:-}
+      - QDRANT_API_KEY=${QDRANT_API_KEY:-}
+      - QDRANT_COLLECTION=${QDRANT_COLLECTION:-iso20022_spec}
+      - QDRANT_VECTOR_SIZE=${QDRANT_VECTOR_SIZE:-1536}
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:80/api/copilot/health"]
       interval: 15s
@@ -33,17 +34,3 @@ services:
       - "4200:80"
     depends_on:
       - api
-
-  chroma:
-    image: chromadb/chroma:latest
-    container_name: iso20022-chroma
-    ports:
-      - "8000:8000"
-    volumes:
-      - chroma-data:/chroma/chroma
-    environment:
-      - IS_PERSISTENT=TRUE
-      - ANONYMIZED_TELEMETRY=FALSE
-
-volumes:
-  chroma-data:

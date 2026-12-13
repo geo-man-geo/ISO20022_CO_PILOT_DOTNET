@@ -8,28 +8,28 @@ namespace Iso20022.Api.Services.Rag;
 /// to end users.
 ///
 /// Flow: given a failed MT103 + its validation issues, embed the context,
-/// retrieve relevant ISO 20022 spec chunks from ChromaDB, and ask OpenRouter to
+/// retrieve relevant ISO 20022 spec chunks from Qdrant, and ask OpenRouter to
 /// write a grounded, specific error message the ops team can act on.
 /// </summary>
 public class RagService
 {
     private readonly OpenRouterClient _llm;
-    private readonly ChromaClient _chroma;
+    private readonly QdrantClient _qdrant;
     private readonly string _collection;
 
-    public RagService(OpenRouterClient llm, ChromaClient chroma, string collection)
+    public RagService(OpenRouterClient llm, QdrantClient qdrant, string collection)
     {
         _llm = llm;
-        _chroma = chroma;
+        _qdrant = qdrant;
         _collection = collection;
     }
 
-    public bool IsConfigured => _llm.IsConfigured && _chroma.IsConfigured;
+    public bool IsConfigured => _llm.IsConfigured && _qdrant.IsConfigured;
 
     /// <summary>Internal: insert spec chunks so RAG has grounding. (No public endpoint.)</summary>
     public async Task<string> IngestAsync(IEnumerable<string> chunks, CancellationToken ct = default)
     {
-        await _chroma.GetOrCreateCollectionAsync(_collection, ct);
+        await _qdrant.EnsureCollectionAsync(ct);
 
         var list = chunks.ToList();
         var ids = list.Select((_, i) => $"chunk-{DateTime.UtcNow:yyyyMMddHHmmss}-{i}").ToList();
@@ -39,8 +39,8 @@ public class RagService
         foreach (var d in docs)
             embeddings.Add(await _llm.EmbedAsync(d, ct));
 
-        await _chroma.AddAsync(ids, docs, embeddings, ct);
-        return $"Ingested {list.Count} chunks into collection '{_collection}'.";
+        await _qdrant.UpsertAsync(ids, docs, embeddings, ct);
+        return $"Upserted {list.Count} chunks into Qdrant collection '{_collection}'.";
     }
 
     /// <summary>
@@ -60,12 +60,12 @@ public class RagService
             // 2. Build a query from the validation issues (internal).
             var query = "ISO 20022 pacs.008 error: " + string.Join("; ", issues);
 
-            // 3. Embed + retrieve the most relevant spec chunks.
+            // 3. Embed + retrieve the most relevant spec chunks from Qdrant.
             var qEmbed = await _llm.EmbedAsync(query, ct);
-            var hits = await _chroma.QueryAsync(qEmbed, 4, ct);
+            var hits = await _qdrant.SearchAsync(qEmbed, 4, ct);
             if (hits.Count == 0) return null;
 
-            var context = string.Join("\n\n---\n\n", hits.Select(h => h.Document));
+            var context = string.Join("\n\n---\n\n", hits);
 
             // 4. Grounded prompt — LLM may only answer from the spec context.
             var system = "You are an ISO 20022 payments operations expert. Write a precise, "
@@ -82,7 +82,7 @@ public class RagService
         }
         catch
         {
-            // On any failure (embed, Chroma, LLM), fall back to template — never break the flow.
+            // On any failure (embed, Qdrant, LLM), fall back to template — never break the flow.
             return null;
         }
     }
