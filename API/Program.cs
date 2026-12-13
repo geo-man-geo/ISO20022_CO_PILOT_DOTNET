@@ -29,9 +29,10 @@ builder.Services.AddSingleton(sp =>
                     ?? (string.IsNullOrEmpty(clusterId) ? "" : $"https://{clusterId}.cloud.qdrant.io");
     var qdrantKey = Environment.GetEnvironmentVariable("QDRANT_API_KEY") ?? "";
     var collection = Environment.GetEnvironmentVariable("QDRANT_COLLECTION") ?? "iso20022_spec";
+    var vectorName = Environment.GetEnvironmentVariable("QDRANT_VECTOR_NAME") ?? "iso20022-vector";
     var vectorSize = int.TryParse(Environment.GetEnvironmentVariable("QDRANT_VECTOR_SIZE"), out var vs) ? vs : 1536;
 
-    return new QdrantClient(qdrantUrl, qdrantKey, collection, vectorSize);
+    return new QdrantClient(qdrantUrl, qdrantKey, collection, vectorName, vectorSize);
 });
 
 builder.Services.AddSingleton(sp => new RagService(

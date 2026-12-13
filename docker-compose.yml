@@ -18,6 +18,7 @@ services:
       - QDRANT_CLUSTER_ID=${QDRANT_CLUSTER_ID:-}
       - QDRANT_API_KEY=${QDRANT_API_KEY:-}
       - QDRANT_COLLECTION=${QDRANT_COLLECTION:-iso20022_spec}
+      - QDRANT_VECTOR_NAME=${QDRANT_VECTOR_NAME:-iso20022-vector}
       - QDRANT_VECTOR_SIZE=${QDRANT_VECTOR_SIZE:-1536}
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:80/api/copilot/health"]

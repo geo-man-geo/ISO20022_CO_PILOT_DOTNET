@@ -4,51 +4,76 @@ using System.Text.Json;
 namespace Iso20022.Api.Services.Rag;
 
 /// <summary>
-/// Thin client for Qdrant (hosted cloud cluster). Creates a collection, upserts
-/// points with embeddings, and runs K-NN similarity search.
+/// Thin client for Qdrant (hosted cloud cluster).
 ///
-/// Config (env): QDRANT_URL, QDRANT_API_KEY, QDRANT_CLUSTER_ID, QDRANT_COLLECTION,
-/// QDRANT_VECTOR_SIZE (default 1536 for text-embedding-3-small).
+/// KEY: this collection uses a NAMED dense vector "iso20022-vector" (size 1536,
+/// Cosine) plus an optional sparse vector. So all upsert + search calls must be
+/// addressed to the named dense vector, and the collection must NOT be
+/// re-created if it already exists.
+///
+/// Config (env): QDRANT_URL, QDRANT_API_KEY, QDRANT_COLLECTION,
+/// QDRANT_VECTOR_NAME (default "iso20022-vector"), QDRANT_VECTOR_SIZE (1536).
 /// </summary>
 public class QdrantClient
 {
     private readonly HttpClient _http;
     private readonly string _collection;
+    private readonly string _vectorName;
     private readonly int _vectorSize;
 
-    public QdrantClient(string baseUrl, string apiKey, string collection, int vectorSize)
+    public QdrantClient(string baseUrl, string apiKey, string collection, string vectorName, int vectorSize)
     {
         _collection = collection;
+        _vectorName = vectorName;
         _vectorSize = vectorSize;
         _http = new HttpClient();
         _http.BaseAddress = new Uri(baseUrl.TrimEnd('/'));
-        // Qdrant cloud uses the "api-key" header (or Authorization: Bearer).
         _http.DefaultRequestHeaders.Add("api-key", apiKey);
     }
 
     public bool IsConfigured => !string.IsNullOrEmpty(_http.BaseAddress?.ToString());
 
-    /// <summary>Ensure the collection exists with the right vector params (idempotent).</summary>
+    /// <summary>
+    /// Ensure the collection exists. If it already exists (your case), do nothing —
+    /// do NOT overwrite its config. Only create when genuinely missing.
+    /// </summary>
     public async Task EnsureCollectionAsync(CancellationToken ct = default)
     {
-        // Create/update collection. Qdrant PUT /collections/{name} with vectors config.
+        var exists = await CollectionExistsAsync(ct);
+        if (exists) return;
+
         var payload = new
         {
-            vectors = new
+            vectors = new Dictionary<string, object>
             {
-                size = _vectorSize,
-                distance = "Cosine"
-            }
+                [_vectorName] = new
+                {
+                    size = _vectorSize,
+                    distance = "Cosine"
+                }
+            },
+            on_disk_payload = true
         };
         var json = JsonSerializer.Serialize(payload);
         using var content = new StringContent(json, Encoding.UTF8, "application/json");
         var resp = await _http.PutAsync($"/collections/{_collection}", content, ct);
-        // 200=created, or already exists. Treat non-2xx (other than already-exists) as error.
-        if (!resp.IsSuccessStatusCode && (int)resp.StatusCode != 409)
-            resp.EnsureSuccessStatusCode();
+        resp.EnsureSuccessStatusCode();
     }
 
-    /// <summary>Upsert points (id → vector → payload/document).</summary>
+    private async Task<bool> CollectionExistsAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            using var resp = await _http.GetAsync($"/collections/{_collection}", ct);
+            return resp.IsSuccessStatusCode;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Upsert points addressed to the NAMED dense vector.</summary>
     public async Task UpsertAsync(IReadOnlyList<string> ids, IReadOnlyList<string> documents,
         IReadOnlyList<float[]> embeddings, CancellationToken ct = default)
     {
@@ -58,7 +83,10 @@ public class QdrantClient
             points.Add(new
             {
                 id = PointId(ids[i]),
-                vector = embeddings[i],
+                vector = new Dictionary<string, object>
+                {
+                    [_vectorName] = embeddings[i]   // named vector key
+                },
                 payload = new { document = documents[i] }
             });
         }
@@ -69,12 +97,15 @@ public class QdrantClient
         resp.EnsureSuccessStatusCode();
     }
 
-    /// <summary>Semantic search: return the top-N closest payload documents.</summary>
+    /// <summary>Semantic search on the NAMED dense vector.</summary>
     public async Task<List<string>> SearchAsync(float[] queryEmbedding, int limit = 4, CancellationToken ct = default)
     {
         var payload = new
         {
-            vector = queryEmbedding,
+            vector = new Dictionary<string, object>
+            {
+                [_vectorName] = queryEmbedding   // named vector key
+            },
             limit,
             with_payload = true
         };
@@ -100,12 +131,10 @@ public class QdrantClient
         return results;
     }
 
-    /// <summary>Stable numeric point id from a string (Qdrant accepts uint64 or uuid).</summary>
     private static ulong PointId(string s)
     {
-        // Simple FNV-1a 64-bit hash for deterministic point ids.
         ulong hash = 14695981039346656037UL;
-        foreach (var b in System.Text.Encoding.UTF8.GetBytes(s))
+        foreach (var b in Encoding.UTF8.GetBytes(s))
         {
             hash ^= b;
             hash *= 1099511628211UL;
