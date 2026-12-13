@@ -45,4 +45,32 @@
       }
     </section>
   </div>
+
+  <!-- RAG: Ask the spec -->
+  <section class="card rag" style="margin-top:1.2rem;">
+    <h2>🤖 RAG — Ask the ISO 20022 spec</h2>
+    <div class="samples" style="padding:.8rem .8rem 0;">
+      <button class="chip" (click)="question.set('What is the difference between pacs.008 and pacs.002?')">Q1</button>
+      <button class="chip" (click)="question.set('When is settlement method CLRG vs COV?')">Q2</button>
+      <button class="chip" (click)="question.set('What fields are mandatory in a pacs.008?')">Q3</button>
+    </div>
+    <div class="askrow">
+      <input [ngModel]="question()" (ngModelChange)="question.set($event)"
+             placeholder="Ask the spec (grounded via RAG + OpenRouter)…" />
+      <button class="primary" (click)="askSpec()" [disabled]="asking() || !question()">
+        {{ asking() ? 'Asking…' : 'Ask' }}
+      </button>
+    </div>
+    @if (ragError()) {
+      <div class="err" style="margin:1rem;">{{ ragError() }}</div>
+    }
+    @if (ragAnswer(); as a) {
+      <div class="out">
+        <h3>Answer (grounded in spec context)</h3>
+        <p class="explain">{{ a.answer }}</p>
+        <h3>Retrieved context (from ChromaDB)</h3>
+        <pre>{{ a.context | json }}</pre>
+      </div>
+    }
+  </section>
 </div>

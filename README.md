@@ -70,10 +70,33 @@ MT→MX migration tooling:
 
 ## 🛣️ Roadmap (v2+)
 
-- **v2:** LLM translation for messy/fuzzy MT fields (OpenRouter)
-- **v3:** **Presidio/PII masking** before any LLM call (privacy-safe AI)
-- **v4:** **Rejection-explainer** (pacs.002 reason codes → plain English + fix)
+- **v2 ✓ (this branch):** **RAG layer** — ChromaDB vector store + OpenRouter LLM. "Ask the spec" Q&A grounded in ISO 20022 docs; PII-masked before any model call (Presidio-style).
+- **v3:** LLM translation (translate-llm) for messy/fuzzy MT fields (RAG-grounded)
+- **v4:** Rejection-explainer (pacs.002 reason codes → plain English) via the RAG explain-llm endpoint
 - **v5:** Batch/API + bank payment-hub integration (STP measurement)
+
+## 🤖 RAG — how to use it
+
+RAG requires two things configured (set as env vars — see `.env.example`):
+- `OPENROUTER_API_KEY` (LLM + embeddings)
+- ChromaDB (auto-started by docker compose as the `chroma` service)
+
+### API endpoints added
+```
+POST /api/rag/ingest   { text, chunkSize?, overlap? }  → chunk+embed+store in Chroma
+POST /api/rag/ask      { question, topK? }             → grounded answer + context
+```
+
+### End-to-end flow
+1. `POST /api/rag/ingest` with ISO 20022 spec text → chunks embedded into ChromaDB
+2. `POST /api/rag/ask` "What's the difference between pacs.008 and pacs.002?"
+3. API embeds the question → retrieves top-K spec chunks from Chroma → builds a
+   **grounded prompt** → OpenRouter answers → returns answer **+ the context used**
+4. **PII-safe:** every external call is PII-masked first (`PiiGuard`) — the LLM
+   never sees real account numbers/names.
+
+### UI
+The Angular app has an **"Ask the spec"** box with sample questions (Q1/Q2/Q3).
 
 ## ⚠️ Disclaimer
 Educational demo / prototype — not production payment software. Field coverage is

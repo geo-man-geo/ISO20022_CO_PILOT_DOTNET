@@ -24,10 +24,16 @@ export interface CoPilotResult {
   explainer: string;
 }
 
+export interface RagAnswer {
+  answer: string;
+  context: string[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class CopilotService {
   // In Docker compose, API is exposed on host port 8080.
   private apiUrl = 'http://localhost:8080/api/copilot';
+  private ragUrl = 'http://localhost:8080/api/rag';
 
   constructor(private http: HttpClient) {}
 
@@ -37,5 +43,9 @@ export class CopilotService {
 
   health(): Observable<{ status: string }> {
     return this.http.get<{ status: string }>(`${this.apiUrl}/health`);
+  }
+
+  askRag(question: string, topK = 5): Observable<RagAnswer> {
+    return this.http.post<RagAnswer>(`${this.ragUrl}/ask`, { question, topK });
   }
 }

@@ -1,4 +1,5 @@
 using Iso20022.Api.Services;
+using Iso20022.Api.Services.Rag;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -7,8 +8,27 @@ builder.Services.AddSwaggerGen();
 
 builder.Services.AddControllers();
 builder.Services.AddSingleton<Iso20022Service>();
-builder.Services.AddLogging(b => b.AddConsole());   
+
+// --- Logging (added on local) ---
+builder.Logging.AddConsole();
 builder.Logging.SetMinimumLevel(LogLevel.Information);
+
+// --- RAG configuration is read from environment inside the DI registrations below ---
+
+builder.Services.AddSingleton(sp => new OpenRouterClient(
+    Environment.GetEnvironmentVariable("OPENROUTER_API_KEY") ?? "",
+    Environment.GetEnvironmentVariable("OPENROUTER_BASE_URL") ?? "https://openrouter.ai/api/v1",
+    Environment.GetEnvironmentVariable("OPENROUTER_MODEL") ?? "deepseek/deepseek-v4-flash-0731",
+    Environment.GetEnvironmentVariable("OPENROUTER_EMBED_MODEL") ?? "openai/text-embedding-3-small"));
+
+builder.Services.AddSingleton(sp => new ChromaClient(
+    Environment.GetEnvironmentVariable("CHROMA_BASE_URL") ?? "http://chroma:8000"));
+
+builder.Services.AddSingleton(sp => new RagService(
+    sp.GetService<OpenRouterClient>()!,
+    sp.GetService<ChromaClient>()!,
+    Environment.GetEnvironmentVariable("CHROMA_COLLECTION") ?? "iso20022_spec"));
+
 builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
     p.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
 
