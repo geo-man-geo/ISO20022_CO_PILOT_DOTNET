@@ -27,20 +27,20 @@ public class RagService
     public bool IsConfigured => _llm.IsConfigured && _qdrant.IsConfigured;
 
     /// <summary>Internal: insert spec chunks so RAG has grounding. (No public endpoint.)</summary>
-    public async Task<string> IngestAsync(IEnumerable<string> chunks, CancellationToken ct = default)
+    public async Task<string> IngestAsync(IEnumerable<string> chunks, string docName = "_seed", CancellationToken ct = default)
     {
         await _qdrant.EnsureCollectionAsync(ct);
 
         var list = chunks.ToList();
-        var ids = list.Select((_, i) => $"chunk-{DateTime.UtcNow:yyyyMMddHHmmss}-{i}").ToList();
+        var ids = list.Select((_, i) => $"{docName}#{i}").ToList();
         var docs = list.Select(c => PiiGuard.Mask(c)).ToList();
 
         var embeddings = new List<float[]>();
         foreach (var d in docs)
             embeddings.Add(await _llm.EmbedAsync(d, ct));
 
-        await _qdrant.UpsertAsync(ids, docs, embeddings, ct);
-        return $"Upserted {list.Count} chunks into Qdrant collection '{_collection}'.";
+        await _qdrant.UpsertAsync(ids, docs, embeddings, docName, ct);
+        return $"Upserted {list.Count} chunks into Qdrant collection (doc '{docName}').";
     }
 
     /// <summary>

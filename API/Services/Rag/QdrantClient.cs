@@ -73,9 +73,9 @@ public class QdrantClient
         }
     }
 
-    /// <summary>Upsert points addressed to the NAMED dense vector.</summary>
+    /// <summary>Upsert points addressed to the NAMED dense vector, tagged with a doc_name flag.</summary>
     public async Task UpsertAsync(IReadOnlyList<string> ids, IReadOnlyList<string> documents,
-        IReadOnlyList<float[]> embeddings, CancellationToken ct = default)
+        IReadOnlyList<float[]> embeddings, string docName, CancellationToken ct = default)
     {
         var points = new List<object>();
         for (int i = 0; i < ids.Count; i++)
@@ -87,7 +87,7 @@ public class QdrantClient
                 {
                     [_vectorName] = embeddings[i]   // named vector key
                 },
-                payload = new { document = documents[i] }
+                payload = new { document = documents[i], doc_name = docName }
             });
         }
         var payload = new { points };
@@ -140,5 +140,53 @@ public class QdrantClient
             hash *= 1099511628211UL;
         }
         return hash;
+    }
+
+    /// <summary>
+    /// Scroll ALL points in the collection and return the set of distinct doc_name
+    /// payload values. This is the internal "ingested flag" — docs whose name is
+    /// already present are treated as already ingested and skipped.
+    /// </summary>
+    public async Task<HashSet<string>> GetIngestedDocNamesAsync(CancellationToken ct = default)
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string? lastId = null;
+
+        while (true)
+        {
+            var payload = new Dictionary<string, object>
+            {
+                ["with_payload"] = new[] { "doc_name" },
+                ["with_vector"] = false,
+                ["limit"] = 100
+            };
+            if (lastId != null) payload["offset"] = PointId(lastId);
+
+            var json = JsonSerializer.Serialize(payload);
+            using var content = new StringContent(json, Encoding.UTF8, "application/json");
+            var resp = await _http.PostAsync($"/collections/{_collection}/points/scroll", content, ct);
+            resp.EnsureSuccessStatusCode();
+            var body = await resp.Content.ReadAsStringAsync(ct);
+
+            using var doc = JsonDocument.Parse(body);
+            if (!doc.RootElement.TryGetProperty("result", out var res) ||
+                !res.TryGetProperty("points", out var points) || points.GetArrayLength() == 0)
+                break;
+
+            string? nextLast = null;
+            foreach (var p in points.EnumerateArray())
+            {
+                if (p.TryGetProperty("payload", out var pl) &&
+                    pl.TryGetProperty("doc_name", out var dn))
+                    set.Add(dn.GetString() ?? "");
+
+                if (p.TryGetProperty("id", out var id))
+                    nextLast = id.ToString();
+            }
+            if (nextLast == null || nextLast == lastId) break;
+            lastId = nextLast;
+        }
+
+        return set;
     }
 }
