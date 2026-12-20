@@ -21,10 +21,13 @@ public class CopilotController : ControllerBase
     }
 
     /// <summary>
-    /// Translate + validate an MT103 message. INTERNAL RAG is used to generate a
-    /// better AI error message when the template explainer isn't good enough.
-    /// The user only ever sees the improved error — never the RAG plumbing.
-    /// Also detects the MT message type and attaches its registry info.
+    /// Translate + validate an MT message.
+    ///
+    /// ADAPTIVE detection: the MT type is determined from the Qdrant knowledge
+    /// base FIRST (embed → retrieve spec chunks → grounded LLM classification),
+    /// and only falls back to code heuristics if RAG is unavailable or returns
+    /// nothing. INTERNAL RAG also improves the error message when the template
+    /// isn't good enough. The user only ever sees the result, never RAG plumbing.
     /// </summary>
     [HttpPost("translate")]
     public async Task<IActionResult> Translate([FromBody] TranslateRequest req, CancellationToken ct)
@@ -36,9 +39,13 @@ public class CopilotController : ControllerBase
 
         var result = _service.Run(req.Mt103);
 
-        // Internal RAG: if there are issues (template may not be good enough),
-        // try to generate a better, spec-grounded error message. Falls back to
-        // the template silently if RAG is unconfigured or retrieval fails.
+        // 1. Adaptive MT-type detection: Qdrant knowledge base first.
+        var ragMtType = await _rag.DetectMtTypeAsync(req.Mt103, ct);
+        var mtType = ragMtType ?? result.MtType;   // RAG wins; code heuristic is fallback
+        result.MtType = mtType;
+        result.MtInfo = mtType != null ? MtCodeRegistry.Find(mtType) : null;
+
+        // 2. Internal RAG: better, spec-grounded error message if there are issues.
         if (result.Issues.Count > 0)
         {
             var enhanced = await _rag.EnhanceErrorAsync(req.Mt103, result.Issues, ct);

@@ -3,13 +3,9 @@ using System.Text;
 namespace Iso20022.Api.Services.Rag;
 
 /// <summary>
-/// INTERNAL RAG orchestrator — used only to power better AI-generated error
-/// messages when the template-based explainer isn't good enough. Never exposed
-/// to end users.
-///
-/// Flow: given a failed MT103 + its validation issues, embed the context,
-/// retrieve relevant ISO 20022 spec chunks from Qdrant, and ask OpenRouter to
-/// write a grounded, specific error message the ops team can act on.
+/// INTERNAL RAG orchestrator. Powers better AI error messages AND adaptive MT
+/// message-type detection, both grounded in the spec docs ingested into Qdrant.
+/// Never exposed to end users.
 /// </summary>
 public class RagService
 {
@@ -41,6 +37,54 @@ public class RagService
 
         await _qdrant.UpsertAsync(ids, docs, embeddings, docName, ct);
         return $"Upserted {list.Count} chunks into Qdrant collection (doc '{docName}').";
+    }
+
+    /// <summary>
+    /// ADAPTIVE MT-type detection: embed the message → retrieve the most relevant
+    /// spec chunks from Qdrant → have the LLM classify the MT type grounded ONLY
+    /// in that context. Returns the detected code (e.g. "MT940") or null if RAG
+    /// is unconfigured / retrieval fails — so the caller falls back to code heuristics.
+    /// </summary>
+    public async Task<string?> DetectMtTypeAsync(string rawMessage, CancellationToken ct = default)
+    {
+        if (!IsConfigured) return null;
+
+        try
+        {
+            // 1. Mask PII before it leaves the server.
+            var safeInput = PiiGuard.Mask(rawMessage);
+
+            // 2. Embed the message itself and find the closest spec chunks.
+            var qEmbed = await _llm.EmbedAsync(safeInput, ct);
+            var hits = await _qdrant.SearchAsync(qEmbed, 5, ct);
+            if (hits.Count == 0) return null;
+
+            var context = string.Join("\n\n---\n\n", hits);
+
+            // 3. Grounded classification: the LLM may ONLY pick from the context.
+            var system = "You are an ISO 20022 / SWIFT MT classification expert. " +
+                         "Given a payment/statement message and spec context, identify the SWIFT MT " +
+                         "message type (e.g. MT103, MT202, MT940, MT942, MT900, MT910, MT950). " +
+                         "Answer with ONLY the MT code (e.g. 'MT940'). If the context is insufficient, " +
+                         "answer 'UNKNOWN'. Never invent codes.";
+
+            var user = $"MESSAGE (PII-masked):\n{safeInput}\n\n"
+                       + $"SPEC CONTEXT (from knowledge base):\n{context}\n\n"
+                       + "What is the SWIFT MT message type? Answer with only the code.";
+
+            var answer = (await _llm.ChatAsync(system, user, ct))?.Trim();
+            if (string.IsNullOrWhiteSpace(answer) || answer.Equals("UNKNOWN", StringComparison.OrdinalIgnoreCase))
+                return null;
+
+            // Normalize: strip any punctuation/filler, keep "MTnnn" (+ optional STP/COVT).
+            var m = System.Text.RegularExpressions.Regex.Match(answer, @"MT\d{3}(?:\s+(?:STP|COVT))?", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            return m.Success ? m.Value.ToUpperInvariant() : null;
+        }
+        catch
+        {
+            // On any failure, fall back to code heuristics — never break the flow.
+            return null;
+        }
     }
 
     /// <summary>
