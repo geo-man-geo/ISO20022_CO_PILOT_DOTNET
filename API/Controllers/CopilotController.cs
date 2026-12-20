@@ -23,11 +23,14 @@ public class CopilotController : ControllerBase
     /// <summary>
     /// Translate + validate an MT message.
     ///
-    /// ADAPTIVE detection: the MT type is determined from the Qdrant knowledge
-    /// base FIRST (embed → retrieve spec chunks → grounded LLM classification),
-    /// and only falls back to code heuristics if RAG is unavailable or returns
-    /// nothing. INTERNAL RAG also improves the error message when the template
-    /// isn't good enough. The user only ever sees the result, never RAG plumbing.
+    /// ADAPTIVE detection with correct precedence:
+    ///  1. Deterministic field-signature heuristics run FIRST (they correctly
+    ///     ignore literal "MTnnn" tokens inside narrative/reference text, and
+    ///     read structure like :25:+:60F:+:61:+:62F: -> MT940).
+    ///  2. RAG (Qdrant knowledge base) is consulted ONLY when heuristics return
+    ///     nothing — so it stays adaptive for any message type not hardcoded,
+    ///     without being fooled on known ones (and without wasting LLM tokens).
+    /// INTERNAL RAG also improves the error message when templates aren't enough.
     /// </summary>
     [HttpPost("translate")]
     public async Task<IActionResult> Translate([FromBody] TranslateRequest req, CancellationToken ct)
@@ -39,13 +42,19 @@ public class CopilotController : ControllerBase
 
         var result = _service.Run(req.Mt103);
 
-        // 1. Adaptive MT-type detection: Qdrant knowledge base first.
-        var ragMtType = await _rag.DetectMtTypeAsync(req.Mt103, ct);
-        var mtType = ragMtType ?? result.MtType;   // RAG wins; code heuristic is fallback
-        result.MtType = mtType;
-        result.MtInfo = mtType != null ? MtCodeRegistry.Find(mtType) : null;
+        // 1. Deterministic heuristic MT type is already set by _service.Run()
+        //    (result.MtType). It wins for known types (correctly ignores literal
+        //    "MTnnn" tokens inside narrative/reference text).
+        if (result.MtType == null)
+        {
+            // 2. Adaptive: heuristics didn't recognize it -> consult the Qdrant
+            //    knowledge base (embed -> retrieve -> grounded LLM classification).
+            var ragMtType = await _rag.DetectMtTypeAsync(req.Mt103, ct);
+            result.MtType = ragMtType;
+        }
+        result.MtInfo = result.MtType != null ? MtCodeRegistry.Find(result.MtType) : null;
 
-        // 2. Internal RAG: better, spec-grounded error message if there are issues.
+        // 3. Internal RAG: better, spec-grounded error message if there are issues.
         if (result.Issues.Count > 0)
         {
             var enhanced = await _rag.EnhanceErrorAsync(req.Mt103, result.Issues, ct);
