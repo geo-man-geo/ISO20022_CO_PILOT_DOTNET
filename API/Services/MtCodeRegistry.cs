@@ -45,31 +45,55 @@ public class MtCodeRegistry
         All.TryGetValue(code.Trim().ToUpperInvariant(), out var info) ? info : null;
 
     /// <summary>
-    /// Detect the MT message type from raw message text. Looks for the classic
-    /// MT header "{1:...}{2:...}{4:...}", a leading "MTnnn" token, or falls back
-    /// to a heuristic for header-less demo messages.
-    /// Returns e.g. "MT103", or null if not recognizable.
+    /// Detect the MT message type from raw message text.
+    ///
+    /// Priority:
+    ///  1. Classic SWIFT header ({2:O103...} / {2:I103...}) — authoritative.
+    ///  2. Field-tag signature (works for header-less demo messages):
+    ///     - MT940:   :25: + :60F: + (:61: or :62F:)   → customer statement
+    ///     - MT942:   :25: + :60F: (no closing)          → intraday statement
+    ///     - MT103:   :32A: + :50: + :59:               → customer credit transfer
+    ///     - MT202:   :32A: + :58: (no :50:)            → FI credit transfer
+    ///  3. A bare "MTnnn" token at the START of a line only — never inside
+    ///     narrative/ref text (e.g. "REF123:MT103" inside an :86: or :61: field
+    ///     must NOT count as a message type).
     /// </summary>
     public static string? DetectMtType(string text)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
 
-        // Classic SWIFT header form: {2:O103...} or {2:I103...}
+        // 1. Classic SWIFT header form: {2:O103...} or {2:I103...}
         var m = System.Text.RegularExpressions.Regex.Match(text, @"\{2:[OI](\d{3})\}");
         if (m.Success) return "MT" + m.Groups[1].Value;
 
-        // Plain "MT103 ..." token (e.g. "MT103 STP")
-        m = System.Text.RegularExpressions.Regex.Match(text, @"\bMT(\d{3})(?:\s+STP)?\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        // 2. Field-tag signature (header-less demo messages)
+        var has25 = text.Contains(":25:");
+        var has60F = text.Contains(":60F:");
+        var has61 = text.Contains(":61:");
+        var has62F = text.Contains(":62F:");
+        var has32A = text.Contains(":32A:");
+        var has50 = text.Contains(":50:");
+        var has59 = text.Contains(":59:");
+        var has58 = text.Contains(":58:");
+
+        // MT940: account + opening balance + (transactions or closing balance)
+        if (has25 && has60F && (has61 || has62F)) return "MT940";
+        // MT942: account + opening balance, no closing balance line
+        if (has25 && has60F) return "MT942";
+        // MT103: customer credit transfer — settlement amount + ordering + beneficiary
+        if (has32A && has50 && has59) return "MT103";
+        // MT202: FI credit transfer — settlement amount + beneficiary FI, no customer fields
+        if (has32A && has58 && !has50) return "MT202";
+
+        // 3. Bare token at the START of a line only (avoids false positives from
+        //    "MT103" appearing inside :86:/:61: narrative or reference text).
+        m = System.Text.RegularExpressions.Regex.Match(text, @"(?m)^\s*MT(\d{3})(?:\s+STP)?\b",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         if (m.Success)
         {
             var stp = text.Contains("STP", StringComparison.OrdinalIgnoreCase) ? " STP" : "";
             return "MT" + m.Groups[1].Value + stp;
         }
-
-        // Heuristic fallback for header-less demo messages: classic MT103 payment
-        // fields (:20: + :32A: + :50: + :59:) strongly indicate an MT103.
-        if (text.Contains(":32A:") && text.Contains(":50:") && text.Contains(":59:"))
-            return "MT103";
 
         return null;
     }
