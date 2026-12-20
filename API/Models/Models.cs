@@ -1,3 +1,5 @@
+using Iso20022.Api.Services;
+
 namespace Iso20022.Api.Models;
 
 /// <summary>MT103 parsed fields.</summary>
@@ -31,11 +33,17 @@ public class Pacs008
     public string CdtrBankName { get; set; } = "";
 }
 
-/// <summary>Co-pilot response: validation + score + explanation.</summary>
+/// <summary>Co-pilot response: validation + score + explanation + detected MT type.</summary>
 public class CoPilotResult
 {
     public int Completeness { get; set; }
     public List<string> Issues { get; set; } = new();
     public Pacs008 Mapped { get; set; } = new();
     public string Explainer { get; set; } = "";
+
+    /// <summary>Detected MT message type (e.g. "MT103") or null.</summary>
+    public string? MtType { get; set; }
+
+    /// <summary>Registry info for the detected MT code (name, use case, MX counterpart).</summary>
+    public MtCodeInfo? MtInfo { get; set; }
 }

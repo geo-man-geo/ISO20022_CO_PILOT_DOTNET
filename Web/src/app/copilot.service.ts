@@ -17,11 +17,20 @@ export interface Pacs008 {
   cdtrBankName: string;
 }
 
+export interface MtCodeInfo {
+  code: string;
+  name: string;
+  useCase: string;
+  mxCounterpart: string;
+}
+
 export interface CoPilotResult {
   completeness: number;
   issues: string[];
   mapped: Pacs008;
   explainer: string;
+  mtType?: string | null;
+  mtInfo?: MtCodeInfo | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -37,5 +46,9 @@ export class CopilotService {
 
   health(): Observable<{ status: string }> {
     return this.http.get<{ status: string }>(`${this.apiUrl}/health`);
+  }
+
+  mtCodes(): Observable<MtCodeInfo[]> {
+    return this.http.get<MtCodeInfo[]>(`${this.apiUrl}/mtcodes`);
   }
 }

@@ -24,6 +24,7 @@ public class CopilotController : ControllerBase
     /// Translate + validate an MT103 message. INTERNAL RAG is used to generate a
     /// better AI error message when the template explainer isn't good enough.
     /// The user only ever sees the improved error — never the RAG plumbing.
+    /// Also detects the MT message type and attaches its registry info.
     /// </summary>
     [HttpPost("translate")]
     public async Task<IActionResult> Translate([FromBody] TranslateRequest req, CancellationToken ct)
@@ -56,6 +57,18 @@ public class CopilotController : ControllerBase
     {
         _logger.LogInformation(" =========== Copilot Health Check ========= ");
         return Ok(new { status = "ok" });
+    }
+
+    /// <summary>Reference: all known SWIFT MT codes (name, use case, MX counterpart).</summary>
+    [HttpGet("mtcodes")]
+    public IActionResult MtCodes() => Ok(MtCodeRegistry.AllCodes);
+
+    /// <summary>Reference: look up a single MT code.</summary>
+    [HttpGet("mtcodes/{code}")]
+    public IActionResult MtCode(string code)
+    {
+        var info = MtCodeRegistry.Find(code);
+        return info == null ? NotFound(new { error = $"Unknown MT code: {code}" }) : Ok(info);
     }
 }
 

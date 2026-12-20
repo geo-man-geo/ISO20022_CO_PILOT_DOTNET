@@ -51,3 +51,6 @@ ul { margin: 0; padding-left: 1.1rem; font-size: .85rem; }
 .badge.warn { background: #fef3c7; color: #92400e; }
 .explain { font-size: .9rem; line-height: 1.5; }
 .err { margin: 1rem; padding: .7rem; background: #fee2e2; color: #991b1b; border-radius: 8px; font-size: .85rem; }
+.mttype { font-size: 1rem; }
+.mttype strong { color: var(--blue); }
+.mtsub { color: #5b6b7c; font-size: .9rem; }

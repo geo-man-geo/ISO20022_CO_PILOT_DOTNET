@@ -120,12 +120,19 @@ public class Iso20022Service
         var parsed = Parse(mt103Text);
         var mapped = Map(parsed);
         var (issues, completeness) = Validate(mapped, parsed);
+
+        // Detect the MT message type + its registry info (name, use case, MX).
+        var mtType = MtCodeRegistry.DetectMtType(mt103Text);
+        var mtInfo = mtType != null ? MtCodeRegistry.Find(mtType) : null;
+
         return new CoPilotResult
         {
             Completeness = completeness,
             Issues = issues,
             Mapped = mapped,
-            Explainer = Explain(mapped, issues)
+            Explainer = Explain(mapped, issues),
+            MtType = mtType,
+            MtInfo = mtInfo
         };
     }
 

@@ -1,17 +1,17 @@
 <div class="wrap">
   <header>
     <h1>💸 ISO 20022 Co-Pilot <span class="stack">(Angular + .NET)</span></h1>
-    <p>SWIFT MT103 → ISO 20022 pacs.008 · translator + validator + ops explainer</p>
+    <p>SWIFT MT → ISO 20022 · translator + validator + ops explainer</p>
   </header>
 
   <div class="cards">
     <section class="card">
-      <h2>📥 Input — SWIFT MT103</h2>
+      <h2>📥 Input — SWIFT MT message</h2>
       <div class="samples">
         <button class="chip" (click)="loadSample('good')">Valid sample</button>
         <button class="chip" (click)="loadSample('bad')">Incomplete sample</button>
       </div>
-      <textarea [ngModel]="input()" (ngModelChange)="input.set($event)" placeholder="Paste an MT103 message..."></textarea>
+      <textarea [ngModel]="input()" (ngModelChange)="input.set($event)" placeholder="Paste an MT message..."></textarea>
       <button class="primary" (click)="run()" [disabled]="loading()">
         {{ loading() ? 'Translating…' : 'Translate & Validate' }}
       </button>
@@ -25,6 +25,15 @@
       }
       @if (result(); as r) {
         <div class="out">
+          @if (r.mtType) {
+            <h3>Detected message type</h3>
+            <p class="mttype">
+              <strong>{{ r.mtType }}</strong>
+              @if (r.mtInfo) {
+                <span class="mtsub"> — {{ r.mtInfo.name }} · ISO 20022 → {{ r.mtInfo.mxCounterpart }}</span>
+              }
+            </p>
+          }
           <h3>Completeness score</h3>
           <span class="badge" [class.good]="r.completeness >= 90" [class.warn]="r.completeness < 90">
             {{ r.completeness }}/100 {{ r.completeness >= 90 ? '· pass' : '· needs work' }}
