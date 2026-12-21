@@ -86,6 +86,37 @@ public class CopilotController : ControllerBase
         var info = MtCodeRegistry.Find(code);
         return info == null ? NotFound(new { error = $"Unknown MT code: {code}" }) : Ok(info);
     }
+
+    /// <summary>
+    /// Ingest status: per-file vectorization state + live Qdrant cluster status.
+    /// Tells you which docs/ files are vectorized, skipped, and the cluster health.
+    /// </summary>
+    [HttpGet("ingest-status")]
+    public async Task<IActionResult> IngestStatus(CancellationToken ct)
+    {
+        var docIngest = HttpContext.RequestServices.GetService<DocIngestService>();
+        if (docIngest == null || !docIngest.IsConfigured)
+            return BadRequest(new { error = "RAG/ingest not configured. Set OPENROUTER_API_KEY + QDRANT_* in .env." });
+
+        var logger = HttpContext.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("RagIngest");
+        var report = await docIngest.SyncAsync(logger!, ct);
+
+        return Ok(new
+        {
+            totalFiles = report.TotalFiles,
+            ingested = report.Ingested.Select(f => new { file = f.DocName, status = "vectorized", chunks = f.ChunkCount }),
+            skipped = report.Skipped.Select(f => new { file = f.DocName, status = "skipped" }),
+            qdrant = report.Qdrant == null ? null : new
+            {
+                collection = report.Qdrant.Collection,
+                status = report.Qdrant.Status,
+                points = report.Qdrant.PointsCount,
+                indexedVectors = report.Qdrant.IndexedVectorsCount,
+                schemaOk = report.Qdrant.PointsCount == report.Qdrant.IndexedVectorsCount,
+                docsInStore = report.Qdrant.DocNames
+            }
+        });
+    }
 }
 
 public record TranslateRequest(string Mt103);

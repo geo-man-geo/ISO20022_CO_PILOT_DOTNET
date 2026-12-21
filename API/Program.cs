@@ -7,18 +7,18 @@ var envPath = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".e
 if (File.Exists(envPath) && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("QDRANT_URL")))
 {
     foreach (var line in File.ReadAllLines(envPath))
-            {
-                var t = line.Trim();
-                if (t.Length == 0 || t.StartsWith("#") || !t.Contains('=')) continue;
-                if (t.StartsWith("export ", StringComparison.OrdinalIgnoreCase)) t = t["export ".Length..].Trim();
-                var eq = t.IndexOf('=');
-                if (eq <= 0) continue;
-                var key = t[..eq].Trim();
-                var val = t[(eq + 1)..].Trim().Trim('"').Trim('\'');
-                // Don't override already-present env vars (Docker precedence intact).
-                if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(key)))
-                    Environment.SetEnvironmentVariable(key, val);
-            }
+    {
+        var t = line.Trim();
+        if (t.Length == 0 || t.StartsWith("#") || !t.Contains('=')) continue;
+        if (t.StartsWith("export ", StringComparison.OrdinalIgnoreCase)) t = t["export ".Length..].Trim();
+        var eq = t.IndexOf('=');
+        if (eq <= 0) continue;
+        var key = t[..eq].Trim();
+        var val = t[(eq + 1)..].Trim().Trim('"').Trim('\'');
+        // Don't override already-present env vars (Docker precedence intact).
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(key)))
+            Environment.SetEnvironmentVariable(key, val);
+    }
 }
 
 var builder = WebApplication.CreateBuilder(args);
@@ -88,38 +88,51 @@ using (var scope = app.Services.CreateScope())
 {
     var rag = scope.ServiceProvider.GetService<RagService>();
     var docIngest = scope.ServiceProvider.GetService<DocIngestService>();
+    var logger = scope.ServiceProvider.GetService<ILoggerFactory>()?.CreateLogger("RagIngest");
 
-    if (rag != null && rag.IsConfigured && docIngest != null)
+    if (rag != null && docIngest != null && docIngest.IsConfigured)
+    {
+        // Fire-and-forget so a slow Qdrant first-start doesn't delay API.
+        _ = Task.Run(async () =>
         {
-            // Fire-and-forget so a slow Qdrant first-start doesn't delay API.
-            _ = Task.Run(async () =>
+            try
             {
-                try
-                {
-                    var (ingested, skipped, _) = await docIngest.SyncAsync();
+                var report = await docIngest.SyncAsync(logger!);
 
-                    if (ingested == 0 && !Directory.EnumerateFiles(docIngest.DocsPath).Any())
-                    {
-                        // docs/ empty → seed built-in corpus. Deterministic point ids
-                        // (_seed#N) make re-seeding idempotent (overwrites, no duplicates).
-                        await rag.IngestAsync(SeedCorpus.Chunks(), "_seed");
-                        app.Logger.LogInformation("docs/ empty — seeded built-in corpus.");
-                    }
-                    else
-                    {
-                        app.Logger.LogInformation("RAG ingest done: {Ingested} new, {Skipped} already ingested.", ingested, skipped);
-                    }
-                }
-                catch (Exception ex)
+                if (report.Ingested.Count == 0 && !Directory.EnumerateFiles(docIngest.DocsPath).Any())
                 {
-                    app.Logger.LogWarning("RAG ingest deferred/failed: {Message}", ex.Message);
+                    // docs/ empty → seed built-in corpus (deterministic ids → idempotent).
+                    await rag.IngestAsync(SeedCorpus.Chunks(), "_seed");
+                    logger?.LogInformation("docs/ empty — seeded built-in corpus.");
                 }
-            });
-        }
-        else
-        {
-            app.Logger.LogInformation("RAG not configured — using template explainer only.");
-        }
+                else
+                {
+                    logger?.LogInformation(
+                        "RAG ingest summary: {New} new, {Skipped} skipped, {Total} file(s).",
+                        report.Ingested.Count, report.Skipped.Count, report.TotalFiles);
+                }
+
+                // Log final Qdrant state (points, indexed, schema, doc flags).
+                if (report.Qdrant != null)
+                {
+                    logger?.LogInformation(
+                        "Qdrant final: points={Points} indexed={Indexed} schemaOk={SchemaOk} docsInStore={DocCount}",
+                        report.Qdrant.PointsCount, report.Qdrant.IndexedVectorsCount,
+                        report.Qdrant.PointsCount == report.Qdrant.IndexedVectorsCount,
+                        report.Qdrant.DocNames.Count);
+                    logger?.LogInformation("Docs vectorized in Qdrant: {Docs}", string.Join(", ", report.Qdrant.DocNames));
+                }
+            }
+            catch (Exception ex)
+            {
+                logger?.LogWarning("RAG ingest deferred/failed: {Message}", ex.Message);
+            }
+        });
+    }
+    else
+    {
+        app.Logger.LogInformation("RAG not configured — using template explainer only.");
+    }
 }
 
 app.Run();

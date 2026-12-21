@@ -37,6 +37,7 @@ public class QdrantClient
     }
 
     public bool IsConfigured => !string.IsNullOrEmpty(_http.BaseAddress?.ToString()) && !string.IsNullOrEmpty(_apiKeyToken);
+    public string Collection => _collection;
 
     /// <summary>
     /// Ensure the collection exists. If it already exists (your case), do nothing —
@@ -194,4 +195,47 @@ public class QdrantClient
 
         return set;
     }
+
+    /// <summary>
+    /// Fetch live collection health from Qdrant: status, points_count,
+    /// indexed_vectors_count. Returns null if not configured or the call fails.
+    /// </summary>
+    public async Task<QdrantStatus?> GetStatusAsync(CancellationToken ct = default)
+    {
+        if (!IsConfigured) return null;
+        try
+        {
+            using var resp = await _http.GetAsync($"/collections/{_collection}", ct);
+            if (!resp.IsSuccessStatusCode) return null;
+            var body = await resp.Content.ReadAsStringAsync(ct);
+
+            using var doc = JsonDocument.Parse(body);
+            if (!doc.RootElement.TryGetProperty("result", out var r)) return null;
+
+            var status = new QdrantStatus { Collection = _collection };
+            if (r.TryGetProperty("status", out var st)) status.Status = st.GetString();
+            if (r.TryGetProperty("points_count", out var pc)) status.PointsCount = pc.GetInt64();
+            if (r.TryGetProperty("indexed_vectors_count", out var iv)) status.IndexedVectorsCount = iv.GetInt64();
+            if (r.TryGetProperty("optimizer_status", out var os)) status.OptimizerStatus = os.GetString();
+
+            // Attach the list of doc_names already present (per-doc vectorized flag).
+            status.DocNames = (await GetIngestedDocNamesAsync(ct)).OrderBy(x => x).ToList();
+            return status;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+}
+
+/// <summary>Snapshot of Qdrant collection health for logging / an ingest-status view.</summary>
+public class QdrantStatus
+{
+    public string Collection { get; set; } = "";
+    public string? Status { get; set; }
+    public long PointsCount { get; set; }
+    public long IndexedVectorsCount { get; set; }
+    public string? OptimizerStatus { get; set; }
+    public List<string> DocNames { get; set; } = new();
 }
